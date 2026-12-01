@@ -47,8 +47,9 @@ exits, and Docker restarts it as a fresh runner (labels `self-hosted, Linux, X64
 
 ## Data
 
-`src/download.sh` pulls the Kaggle dataset `adilshamim8/student-depression-dataset`
-(override with `KAGGLE_DATASET`; set `KAGGLE_USERNAME`/`KAGGLE_KEY` on the runner if auth is needed).
+`src/download.sh` pulls the Kaggle dataset `hopesb/student-depression-dataset` (Apache-2.0) with the
+`kaggle` CLI; the original `adilshamim8/student-depression-dataset` was removed from Kaggle.
+Set `KAGGLE_API_TOKEN` in `infra/.env` (kaggle.com → Settings → API). Override the source with `KAGGLE_DATASET`.
 
 ## Run locally without CI
 

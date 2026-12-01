@@ -1,18 +1,14 @@
 #!/bin/bash
+# Fetch the raw dataset from Kaggle. The kaggle CLI authenticates with
+# KAGGLE_API_TOKEN (set on the runner via infra/.env) or ~/.kaggle/access_token.
 set -euo pipefail
 
-DATASET="${KAGGLE_DATASET:-adilshamim8/student-depression-dataset}"
+DATASET="${KAGGLE_DATASET:-hopesb/student-depression-dataset}"
 
-mkdir -p data/raw data/preprocessed data/model_ready
+rm -rf data/raw
+mkdir -p data/raw
+kaggle datasets download "$DATASET" --path data/raw --unzip --quiet
 
-# Kaggle credentials (KAGGLE_USERNAME / KAGGLE_KEY) are optional for public datasets.
-auth=()
-if [[ -n "${KAGGLE_USERNAME:-}" && -n "${KAGGLE_KEY:-}" ]]; then
-  auth=(-u "${KAGGLE_USERNAME}:${KAGGLE_KEY}")
-fi
-
-# -f: fail on HTTP errors instead of saving an error page as the "zip"
-curl -fsSL "${auth[@]}" -o data/raw/student-depression-dataset.zip \
-  "https://www.kaggle.com/api/v1/datasets/download/${DATASET}"
-unzip -o data/raw/student-depression-dataset.zip -d data/raw
-rm data/raw/student-depression-dataset.zip
+# Upstream ships "Student Depression Dataset.csv"; the pipeline expects a stable name.
+mv "data/raw/Student Depression Dataset.csv" data/raw/student_depression_dataset.csv
+ls -l data/raw

@@ -161,6 +161,7 @@ services:
       MLFLOW_TRACKING_URI: http://mlflow:5000
       MLFLOW_UI_URL: http://localhost:5000
       LOKI_URL: http://loki:3100
+      KAGGLE_API_TOKEN: ${KAGGLE_API_TOKEN}
     restart: always
 
 volumes:

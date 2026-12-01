@@ -5,3 +5,6 @@ pandas==3.1.2
 scikit-learn==1.9.1
 joblib
 pyyaml
+# kaggle 2.2.5 imports six without declaring it
+kaggle==2.2.5
+six
