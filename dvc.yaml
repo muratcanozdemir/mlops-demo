@@ -1,13 +1,19 @@
 stages:
   download:
     cmd: bash src/download.sh
+    # Re-fetch on every run so scheduled runs pick up upstream data changes;
+    # downstream stages only rerun if the content hash actually changed.
+    always_changed: true
+    deps:
+      - src/download.sh
     outs:
       - data/raw/
 
   preprocess:
-    cmd: pip install pandas && python src/preprocess.py
+    cmd: python src/preprocess.py
     deps:
       - data/raw/
+      - src/preprocess.py
     outs:
       - data/preprocessed/
 
@@ -15,22 +21,29 @@ stages:
     cmd: python src/feature_extract.py
     deps:
       - data/preprocessed/
+      - src/feature_extract.py
     outs:
       - data/model_ready/
 
   train:
-    cmd: |
-      mkdir -p .nflogs
-      nextflow run train.nf -with-trace nflogs/trace.txt -with-report nflogs/report.html
+    cmd: nextflow run train.nf
     deps:
       - data/model_ready/
       - train.nf
+      - nextflow.config
+      - src/train.py
+    params:
+      - train
     outs:
       - outputs/
 
   report:
-    cmd: ls -l outputs/ && python src/make_report.py
+    cmd: python src/make_report.py
     deps:
       - outputs/metrics.json
+      - outputs/mlflow_run.json
+      - src/make_report.py
     outs:
-      - Report.MD
+      # Committed to git by CI, so keep it out of the DVC cache
+      - Report.MD:
+          cache: false

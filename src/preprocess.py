@@ -21,9 +21,8 @@ for col in cat_cols:
 data['Sleep Duration'] = data['Sleep Duration'].apply(extract_hours)
 data['Financial Stress'] = data['Financial Stress'].astype('category')
 
-for col in ['Sleep Duration']:
-    if data[col].isnull().sum() > 0:
-        data[col].fillna(data[col].median(), inplace=True)
+# Plain assignment: chained inplace fillna is a no-op under pandas 3 copy-on-write
+data['Sleep Duration'] = data['Sleep Duration'].fillna(data['Sleep Duration'].median())
 
 data['Total Pressure'] = data['Academic Pressure'] + data['Work Pressure']
 
