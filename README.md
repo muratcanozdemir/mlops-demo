@@ -96,8 +96,10 @@ sbatch --container-image=dockerd://mlops-train:latest \
 
 Images can come from a registry (`--container-image=ghcr.io/org/img:tag`), the local Docker
 daemon (`dockerd://`, needs the `docker` group) or a squashfs file (`enroot import`); see
-`examples/train.sbatch`. Compute nodes are sized from `slurmd -C`; `group_vars/all.yml` holds
-the knobs (partition, reserved memory, pinned enroot/Pyxis versions and checksums).
+`examples/train.sbatch`. Compute nodes are sized from `slurmd -C`, minus what the host keeps for
+itself: `slurm_cpus_reserved` (default 2; extra whole cores are set aside with Slurm's
+`CoreSpecCount`) and `slurm_memory_reserved_mb` (default 2048). `group_vars/all.yml` holds these and
+the other knobs (partition, pinned enroot/Pyxis versions and checksums).
 
 On Ubuntu >= 23.10 the playbook installs an AppArmor profile that allows user namespaces for
 `/usr/bin/enroot-nsenter` only, rather than lifting the restriction system-wide.
@@ -105,8 +107,10 @@ On Ubuntu >= 23.10 the playbook installs an AppArmor profile that allows user na
 Testing without touching this machine's packages: `infra/slurm/test/run.sh` builds two systemd
 containers, runs the playbook over SSH (twice: the second run must change nothing), then runs
 multi-node `srun`, containerised `srun`/`sbatch` and, with `KAGGLE_API_TOKEN` set, the training
-image pushed through a registry. The containers share the host kernel, so the AppArmor profile is
-loaded there during the test; `test/cleanup.sh` (run automatically) unloads it.
+image pushed through a registry. Test nodes are capped at 2 CPUs each (`TEST_NODE_CPUS`), the script
+runs at the lowest CPU/IO priority, and apt uses the German mirror (`UBUNTU_MIRROR` to change).
+The containers share the host kernel, so the AppArmor profile is loaded there during the test;
+`test/cleanup.sh` (run automatically) unloads it, unless this host uses it for its own install.
 
 ## Data
 

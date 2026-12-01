@@ -2,7 +2,12 @@
 # SSH for Ansible, a sudo user `ansible` and a plain job user `alice`.
 FROM ubuntu:24.04
 ENV container=docker DEBIAN_FRONTEND=noninteractive
-RUN apt-get update \
+# Test hosts run in Germany: use the German Ubuntu mirror for every suite (also
+# noble-security), both for this build and for the playbook's installs in the nodes.
+ARG UBUNTU_MIRROR=http://de.archive.ubuntu.com/ubuntu/
+RUN sed -i -E "s#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/?#URIs: ${UBUNTU_MIRROR}#" \
+      /etc/apt/sources.list.d/ubuntu.sources \
+ && apt-get update \
  && apt-get install -y --no-install-recommends \
       systemd systemd-sysv dbus openssh-server sudo python3 apparmor ca-certificates \
  && rm -rf /var/lib/apt/lists/* \

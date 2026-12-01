@@ -1,7 +1,11 @@
 # --- Slurm (Ubuntu 24.04 packages, 23.11) ---
 slurm_cluster_name: mlops
 slurm_partition: mlops
-# Memory (MiB) kept back for the OS on every compute node
+# Kept back for the host on every compute node (bare metal has to keep working).
+# Jobs get at most all CPUs - slurm_cpus_reserved: whole cores beyond that are set
+# aside with Slurm's CoreSpecCount. On Intel hybrid CPUs slurmd -C may count only the
+# P-cores, which already leaves the E-cores to the host.
+slurm_cpus_reserved: 2
 slurm_memory_reserved_mb: 2048
 slurm_default_mem_per_cpu_mb: 1024
 slurm_max_time: "2-00:00:00"

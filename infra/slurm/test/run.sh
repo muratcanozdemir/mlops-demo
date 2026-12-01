@@ -3,7 +3,8 @@
 # multi-node srun, a containerised srun and sbatch (Pyxis + enroot), and an
 # idempotency re-run. With KAGGLE_API_TOKEN set, also the real flow: build the
 # training image, push it to a registry, `sbatch` examples/train.sbatch.
-# KEEP=1 leaves the containers running afterwards.
+# KEEP=1 leaves the containers running afterwards; UBUNTU_MIRROR overrides the
+# test nodes' apt mirror (default: de.archive.ubuntu.com).
 #
 # Note: the containers share the host kernel. On Ubuntu >= 23.10 the playbook loads
 # the enroot-nsenter AppArmor profile, which therefore lands in the host's kernel
@@ -17,6 +18,9 @@ IMAGE=mlops-slurm-test-node
 NET=mlops-slurm-test
 NODES=(slurm-node1 slurm-node2)
 ANSIBLE_PLAYBOOK=${ANSIBLE_PLAYBOOK:-"uvx --python 3.13 --from ansible-core==2.22.1 ansible-playbook"}
+# Lowest CPU and I/O priority for everything this script runs on the host
+renice -n 19 -p $$ >/dev/null
+ionice -c3 -p $$ 2>/dev/null || true
 
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 on_node() { docker exec "${NODES[0]}" su - alice -c "$1"; }
@@ -25,12 +29,14 @@ mkdir -p "$WORK"
 [[ -f $WORK/id_ed25519 ]] || ssh-keygen -q -t ed25519 -N '' -f "$WORK/id_ed25519"
 
 log "Test nodes"
-docker build -q -t "$IMAGE" -f "$HERE/Dockerfile.node" "$HERE" >/dev/null
+docker build -q -t "$IMAGE" ${UBUNTU_MIRROR:+--build-arg UBUNTU_MIRROR="$UBUNTU_MIRROR"} \
+  -f "$HERE/Dockerfile.node" "$HERE" >/dev/null
 docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
 for i in "${!NODES[@]}"; do
   node=${NODES[$i]}
   docker rm -f "$node" >/dev/null 2>&1 || true
-  docker run -d --name "$node" --hostname "$node" --network "$NET" \
+  # Capped, so a test run never starves the host's own workload
+  docker run -d --name "$node" --hostname "$node" --network "$NET" --cpus "${TEST_NODE_CPUS:-2}" \
     --privileged --cgroupns=private --tmpfs /tmp:exec,mode=1777 --tmpfs /run --tmpfs /run/lock \
     -p "127.0.0.1:220$((i + 1)):22" "$IMAGE" >/dev/null
   docker cp "$WORK/id_ed25519.pub" "$node:/home/ansible/.ssh/authorized_keys"
@@ -55,6 +61,15 @@ if grep -vqE 'changed=0 ' <<<"$recap"; then echo "FAIL: second run changed somet
 log "Cluster"
 on_node "sinfo --Node --long"
 
+if [[ -n ${EXPECT_JOB_CPUS:-} ]]; then
+  log "CPUs available to jobs (expect $EXPECT_JOB_CPUS per node)"
+  on_node "srun --nodes=1 --ntasks=1 --cpus-per-task=$EXPECT_JOB_CPUS nproc"
+  if on_node "srun --immediate=5 --nodes=1 --cpus-per-task=$((EXPECT_JOB_CPUS + 1)) true" 2>/dev/null; then
+    echo "FAIL: a job got more than $EXPECT_JOB_CPUS CPUs" >&2; exit 1
+  fi
+  echo "a job asking for $((EXPECT_JOB_CPUS + 1)) CPUs is refused"
+fi
+
 log "Plain multi-node job"
 on_node "srun --nodes=2 --ntasks=2 hostname | sort"
 
@@ -77,7 +92,7 @@ if [[ -n ${KAGGLE_API_TOKEN:-} ]]; then
   log "Dockerized training job (image pushed to a registry, examples/train.sbatch)"
   REPO=$(cd "$SLURM_DIR/../.." && pwd)
   docker rm -f slurm-registry >/dev/null 2>&1 || true
-  docker run -d --name slurm-registry --network "$NET" -p 127.0.0.1:5005:5000 registry:2 >/dev/null
+  docker run -d --name slurm-registry --network "$NET" --cpus 1 -p 127.0.0.1:5005:5000 registry:2 >/dev/null
   until curl -fs -o /dev/null http://127.0.0.1:5005/v2/; do sleep 1; done
   # Single Docker v2 manifest, no attestation: see the note in examples/train.sbatch
   docker buildx build -q --provenance=false --sbom=false \
