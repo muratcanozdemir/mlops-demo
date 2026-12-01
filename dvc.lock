@@ -79,8 +79,8 @@ stages:
     outs:
     - path: outputs/
       hash: md5
-      md5: 641b6f4bbd28dd242f5b53c858170ed9.dir
-      size: 247772
+      md5: a27d8d7b5d2107ad66590e41753b03da.dir
+      size: 247782
       nfiles: 4
   report:
     cmd: python src/make_report.py
@@ -91,8 +91,8 @@ stages:
       size: 108084
     - path: outputs/mlflow_run.json
       hash: md5
-      md5: a575672d53a2020c20b2fbe8e8fe7720
-      size: 152
+      md5: 1871ed20cf80a84714173a38fb410c38
+      size: 162
     - path: src/make_report.py
       hash: md5
       md5: d06f8391db161af8f869c9f2807b5b42
@@ -100,5 +100,5 @@ stages:
     outs:
     - path: Report.MD
       hash: md5
-      md5: d859e87511991c4e473a94dfb6e756b0
-      size: 579
+      md5: fcf617caaddadd0751d14ed7cbaf1eb7
+      size: 580
