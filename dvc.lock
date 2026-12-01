@@ -1,69 +1,104 @@
 schema: '2.0'
 stages:
   download:
-    cmd: bash src/download.sh
+    cmd: python src/download.py
+    deps:
+    - path: src/download.py
+      hash: md5
+      md5: 03dfcd95da066c0c10d2cd8d70ce0971
+      size: 1293
     outs:
     - path: data/raw/
       hash: md5
-      md5: 1ce2ec48c982f741506979da001887cf.dir
-      size: 3370587
-      nfiles: 2
+      md5: e8102bcf5b1d860b592e665371c566b2.dir
+      size: 2807716
+      nfiles: 1
   preprocess:
-    cmd: pip install pandas && python src/preprocess.py
+    cmd: python src/preprocess.py
     deps:
     - path: data/raw/
       hash: md5
-      md5: 1ce2ec48c982f741506979da001887cf.dir
-      size: 3370587
-      nfiles: 2
+      md5: e8102bcf5b1d860b592e665371c566b2.dir
+      size: 2807716
+      nfiles: 1
+    - path: src/preprocess.py
+      hash: md5
+      md5: 316756f557ef222114f0161c19bf4e3c
+      size: 1094
     outs:
     - path: data/preprocessed/
       hash: md5
-      md5: 64fe193e5f444486bbcc95d1d6b0ee7b.dir
-      size: 2649334
+      md5: fde212be31867c0662efc3aec330e67b.dir
+      size: 2637151
       nfiles: 1
   feature-extract:
     cmd: python src/feature_extract.py
     deps:
     - path: data/preprocessed/
       hash: md5
-      md5: 64fe193e5f444486bbcc95d1d6b0ee7b.dir
-      size: 2649334
+      md5: fde212be31867c0662efc3aec330e67b.dir
+      size: 2637151
       nfiles: 1
+    - path: src/feature_extract.py
+      hash: md5
+      md5: ec7270f79b582d8a1f497f2da60a5879
+      size: 971
     outs:
     - path: data/model_ready/
       hash: md5
-      md5: ed5808977e2d8dae5a972780a6f7c5b4.dir
-      size: 17922122
+      md5: 82bc1b94d6c4e7bc9f945300b703db2d.dir
+      size: 17750109
       nfiles: 1
   train:
-    cmd: "mkdir -p .nflogs\nnextflow run train.nf -with-trace nflogs/trace.txt -with-report
-      nflogs/report.html\n"
+    cmd: nextflow run train.nf
     deps:
     - path: data/model_ready/
       hash: md5
-      md5: ed5808977e2d8dae5a972780a6f7c5b4.dir
-      size: 17922122
+      md5: 82bc1b94d6c4e7bc9f945300b703db2d.dir
+      size: 17750109
       nfiles: 1
+    - path: nextflow.config
+      hash: md5
+      md5: 684e4eee011930a55e1135a119ea8df0
+      size: 361
+    - path: src/train.py
+      hash: md5
+      md5: 85d6c7798cdcb940bcb6a19a441cea24
+      size: 4491
     - path: train.nf
       hash: md5
-      md5: be536e66258845efce43695effc962d3
-      size: 738
+      md5: 21fbd2b4400c7b23e0176d5916f44286
+      size: 818
+    params:
+      params.yaml:
+        train:
+          test_size: 0.2
+          random_state: 42
+          C: 1.0
+          max_iter: 1000
     outs:
     - path: outputs/
       hash: md5
-      md5: 2bbab16e9137a6e1e6d42fafa519037d.dir
-      size: 244788
-      nfiles: 3
+      md5: 641b6f4bbd28dd242f5b53c858170ed9.dir
+      size: 247772
+      nfiles: 4
   report:
-    cmd: ls -l outputs/ && python src/make_report.py
+    cmd: python src/make_report.py
     deps:
     - path: outputs/metrics.json
       hash: md5
-      md5: 2bab04e7e5df2a050b98ef5116944b33
-      size: 109972
+      md5: 5f7403c066c9563a440c2df33ae22eeb
+      size: 108084
+    - path: outputs/mlflow_run.json
+      hash: md5
+      md5: a575672d53a2020c20b2fbe8e8fe7720
+      size: 152
+    - path: src/make_report.py
+      hash: md5
+      md5: d06f8391db161af8f869c9f2807b5b42
+      size: 1338
     outs:
     - path: Report.MD
       hash: md5
-      md5: e7e5e4a8689c806362eca1cc4c75fd02
-      size: 40
+      md5: d859e87511991c4e473a94dfb6e756b0
+      size: 579
