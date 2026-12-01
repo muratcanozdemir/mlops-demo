@@ -1,0 +1,10 @@
+# DVC's remote in .dvc/config is http://minio:9000 (the Compose service name) and DVC
+# passes it explicitly, so env overrides don't apply. Give runner pods the same name.
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: arc-runners
+spec:
+  type: ExternalName
+  externalName: minio.mlops.svc.cluster.local

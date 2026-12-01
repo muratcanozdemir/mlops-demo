@@ -1,0 +1,30 @@
+# gha-runner-scale-set — the `mlops` scale set the pipeline targets (runs-on: mlops).
+# githubConfigUrl is passed by up.sh from GITHUB_REPO_URL.
+githubConfigSecret: arc-github # created by up.sh (github_token = GITHUB_ACCESS_TOKEN)
+runnerScaleSetName: mlops
+minRunners: 0
+maxRunners: 2
+
+# The controller installed by up.sh as release `arc` in arc-systems
+controllerServiceAccount:
+  namespace: arc-systems
+  name: arc-gha-rs-controller
+
+template:
+  spec:
+    containers:
+      - name: runner
+        image: mlops-arc-runner:local # infra/kind/runner, `kind load`ed by up.sh
+        imagePullPolicy: Never
+        command: ["/home/runner/run.sh"]
+        env:
+          - { name: MLFLOW_TRACKING_URI, value: "http://mlflow.mlops.svc:5000" }
+          - { name: MLFLOW_UI_URL, value: "http://localhost:15000" }
+          - { name: LOKI_URL, value: "http://loki.mlops.svc:3100" }
+          - { name: MLFLOW_S3_ENDPOINT_URL, value: "http://minio.mlops.svc:9000" }
+          - { name: AWS_DEFAULT_REGION, value: eu-central-1 }
+        envFrom:
+          - secretRef:
+              name: runner-env # AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, KAGGLE_API_TOKEN
+        resources:
+          requests: { cpu: 500m, memory: 1Gi }

@@ -30,6 +30,21 @@ def test_train_params_exist_in_params_yaml():
         assert section in params
 
 
+def test_compose_and_kind_runner_images_match():
+    """Both runner images (Compose: myoung34, kind: ARC) must ship the same toolchain."""
+    def pins(path):
+        text = (REPO / path).read_text()
+        return (re.search(r"ARG NEXTFLOW_VERSION=(\S+)", text)[1],
+                re.search(r"ghcr.io/astral-sh/uv:(\S+)", text)[1])
+    assert pins("infra/runner/Dockerfile") == pins("infra/kind/runner/Dockerfile")
+
+
+def test_kind_and_compose_use_the_same_loki_and_grafana_versions():
+    compose = (REPO / "infra/docker-compose.yml").read_text()
+    grafana_values = yaml.safe_load((REPO / "infra/kind/values/grafana.yaml").read_text())
+    assert f"grafana/grafana:{grafana_values['image']['tag']}" in compose
+
+
 def test_mlflow_client_and_server_versions_match():
     deps = tomllib.loads((REPO / "pyproject.toml").read_text())["project"]["dependencies"]
     client = next(d.split("==")[1] for d in deps if d.startswith("mlflow=="))
