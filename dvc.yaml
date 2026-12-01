@@ -1,11 +1,11 @@
 stages:
   download:
-    cmd: bash src/download.sh
+    cmd: python src/download.py
     # Re-fetch on every run so scheduled runs pick up upstream data changes;
     # downstream stages only rerun if the content hash actually changed.
     always_changed: true
     deps:
-      - src/download.sh
+      - src/download.py
     outs:
       - data/raw/
 

@@ -47,8 +47,8 @@ exits, and Docker restarts it as a fresh runner (labels `self-hosted, Linux, X64
 
 ## Data
 
-`src/download.sh` pulls the Kaggle dataset `hopesb/student-depression-dataset` (Apache-2.0) with the
-`kaggle` CLI; the original `adilshamim8/student-depression-dataset` was removed from Kaggle.
+`src/download.py` pulls the Kaggle dataset `hopesb/student-depression-dataset` (Apache-2.0) with
+`kagglehub`; the original `adilshamim8/student-depression-dataset` was removed from Kaggle.
 Set `KAGGLE_API_TOKEN` in `infra/.env` (kaggle.com → Settings → API). Override the source with `KAGGLE_DATASET`.
 
 ## Run locally without CI
@@ -61,8 +61,21 @@ docker compose run --rm --no-deps -v "$PWD/..:/repo" -w /repo --entrypoint bash 
   -c 'dvc pull --allow-missing; dvc repro && dvc push && python src/promote.py'
 ```
 
+## Development
+
+```bash
+uv sync            # Python 3.12 venv from pyproject.toml + uv.lock (incl. pytest)
+uv run pytest      # unit + integration tests of the pipeline scripts (~1 min)
+uv run pytest -m "not slow"   # skip the MLflow-registry tests
+```
+
+The tests run every script exactly as DVC/Nextflow do (subprocess in a temp workdir) on synthetic
+data with the real schema; MLflow tests use a throwaway SQLite registry, Loki a stub server,
+and the Kaggle fetch is stubbed. CI: `.github/workflows/tests.yaml` on GitHub-hosted runners.
+
 ## Tuning
 
 - Hyperparameters: `params.yaml` → `train` (DVC reruns training when they change).
 - Promotion gate: `params.yaml` → `promote.min_improvement` on `promote.metric`.
-- Versions: `requirements.txt` and `infra/mlflow/Dockerfile` must pin the same MLflow version.
+- Dependencies: `pyproject.toml` + `uv.lock` (`uv add <pkg>`, `uv lock --upgrade-package <pkg>`).
+  `pyproject.toml` and `infra/mlflow/Dockerfile` must pin the same MLflow version.

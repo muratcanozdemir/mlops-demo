@@ -3,7 +3,7 @@ FROM myoung34/github-runner:ubuntu-noble
 # Toolchain baked in, so jobs don't apt-get/curl installers on every run.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      openjdk-21-jre-headless python3-venv python3-pip unzip curl ca-certificates \
+      openjdk-21-jre-headless python3 curl ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
 ARG NEXTFLOW_VERSION=26.10.7
@@ -13,8 +13,16 @@ RUN curl -fsSL -o /usr/local/bin/nextflow \
  && chmod 755 /usr/local/bin/nextflow \
  && nextflow -version
 
-COPY requirements.txt /tmp/requirements.txt
-RUN python3 -m venv /opt/venv \
- && /opt/venv/bin/pip install --no-cache-dir --upgrade pip \
- && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+# Python deps from pyproject.toml + uv.lock into /opt/venv. The same env vars let the
+# workflow's `uv sync --frozen` reuse that venv (a no-op unless the lockfile changed).
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /usr/local/bin/
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON=python3.12 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1
+COPY pyproject.toml uv.lock .python-version /tmp/project/
+RUN cd /tmp/project \
+ && uv sync --frozen --no-dev --no-install-project \
+ && rm -rf /root/.cache/uv
 ENV PATH=/opt/venv/bin:$PATH

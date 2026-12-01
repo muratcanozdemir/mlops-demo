@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0 # tags -> dataset version
 
@@ -53,7 +53,7 @@ jobs:
         run: |
           curl -fsS "$MLFLOW_TRACKING_URI/health" && echo " <- mlflow"
           curl -fsS "$LOKI_URL/ready"
-          pip install -q -r requirements.txt   # no-op unless requirements.txt changed since the image build
+          uv sync --frozen --no-dev   # no-op unless uv.lock changed since the image build
           dvc version | head -3
           nextflow -version | grep -i version
 
