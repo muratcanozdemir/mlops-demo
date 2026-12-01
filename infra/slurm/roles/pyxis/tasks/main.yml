@@ -1,0 +1,37 @@
+- name: Build dependencies (Slurm headers match the installed Slurm)
+  ansible.builtin.apt:
+    name: [build-essential, libslurm-dev]
+
+- name: Download pyxis (checksum-pinned)
+  ansible.builtin.get_url:
+    url: "https://github.com/NVIDIA/pyxis/archive/refs/tags/v{{ pyxis_version }}.tar.gz"
+    dest: "/usr/local/src/pyxis-{{ pyxis_version }}.tar.gz"
+    checksum: "sha256:{{ pyxis_sha256 }}"
+    mode: "0644"
+
+- name: Unpack pyxis
+  ansible.builtin.unarchive:
+    src: "/usr/local/src/pyxis-{{ pyxis_version }}.tar.gz"
+    dest: /usr/local/src
+    remote_src: true
+    creates: "/usr/local/src/pyxis-{{ pyxis_version }}/Makefile"
+
+- name: Build and install pyxis
+  ansible.builtin.shell:
+    cmd: make && make install && touch .installed
+    chdir: "/usr/local/src/pyxis-{{ pyxis_version }}"
+    creates: "/usr/local/src/pyxis-{{ pyxis_version }}/.installed"
+  notify: Restart slurmd
+
+- name: SPANK plugin config directory
+  ansible.builtin.file:
+    path: /etc/slurm/plugstack.conf.d
+    state: directory
+    mode: "0755"
+
+- name: Enable the pyxis SPANK plugin
+  ansible.builtin.copy:
+    content: "required /usr/local/lib/slurm/spank_pyxis.so\n"
+    dest: /etc/slurm/plugstack.conf.d/pyxis.conf
+    mode: "0644"
+  notify: Restart slurmd

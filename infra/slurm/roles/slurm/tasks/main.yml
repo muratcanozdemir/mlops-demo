@@ -1,0 +1,105 @@
+- name: Install Slurm client tools (every host)
+  ansible.builtin.apt:
+    name: slurm-client
+
+- name: Install slurmctld (controller)
+  ansible.builtin.apt:
+    name: slurmctld
+  when: inventory_hostname in groups.slurm_controller
+
+- name: Install slurmd (compute)
+  ansible.builtin.apt:
+    name: slurmd
+  when: inventory_hostname in groups.slurm_compute
+
+- name: State and log directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: slurm
+    group: slurm
+    mode: "0755"
+  loop: [/var/lib/slurm, /var/lib/slurm/slurmctld, /var/lib/slurm/slurmd, /var/log/slurm]
+
+# Size each compute node from its own hardware, minus CPUs and memory kept for the host.
+- name: Detect node hardware (slurmd -C)
+  ansible.builtin.command: slurmd -C
+  register: slurm_hw
+  changed_when: false
+  when: inventory_hostname in groups.slurm_compute
+
+# (ansible_processor_nproc, not _vcpus: the latter undercounts hybrid CPUs.)
+# Keep the detected topology and set aside whole cores for the host with Slurm's
+# CoreSpecCount (cgroups keep jobs off them) when the node would otherwise offer more
+# than all CPUs - slurm_cpus_reserved. All CPUs = ansible_processor_nproc: the _vcpus
+# fact undercounts hybrid (P/E-core) CPUs.
+- name: Node definition for slurm.conf
+  vars:
+    hw_line: "{{ slurm_hw.stdout_lines | select('match', '^NodeName=') | first }}"
+    hw_cpus: "{{ hw_line | regex_search('CPUs=(\\d+)', '\\1') | first | int }}"
+    hw_threads: "{{ hw_line | regex_search('ThreadsPerCore=(\\d+)', '\\1') | first | int }}"
+    hw_mem: "{{ hw_line | regex_search('RealMemory=(\\d+)', '\\1') | first | int }}"
+    excess: "{{ (hw_cpus | int) - (ansible_processor_nproc - (slurm_cpus_reserved | int)) }}"
+    spec_cores: "{{ ((excess | int) / (hw_threads | int)) | round(0, 'ceil') | int if (excess | int) > 0 else 0 }}"
+    mem: "{{ (hw_mem | int) - (slurm_memory_reserved_mb | int) }}"
+  ansible.builtin.set_fact:
+    slurm_node_def: >-
+      {{ hw_line | regex_replace('RealMemory=\d+', 'RealMemory=' ~ mem) }}{{
+         (' CoreSpecCount=' ~ spec_cores) if (spec_cores | int) > 0 else '' }}
+    slurm_node_job_cpus: "{{ (hw_cpus | int) - (spec_cores | int) * (hw_threads | int) }}"
+  when: inventory_hostname in groups.slurm_compute
+
+- name: Leave at least one core for jobs
+  ansible.builtin.assert:
+    that: (slurm_node_job_cpus | int) > 0
+    fail_msg: "slurm_cpus_reserved={{ slurm_cpus_reserved }} leaves no CPUs for jobs on {{ inventory_hostname }}"
+    quiet: true
+  when: inventory_hostname in groups.slurm_compute
+
+- name: slurm.conf (identical on every host)
+  ansible.builtin.template:
+    src: slurm.conf.j2
+    dest: /etc/slurm/slurm.conf
+    mode: "0644"
+  notify: [Restart slurmctld, Restart slurmd]
+
+- name: cgroup.conf
+  ansible.builtin.template:
+    src: cgroup.conf.j2
+    dest: /etc/slurm/cgroup.conf
+    mode: "0644"
+  notify: [Restart slurmctld, Restart slurmd]
+
+- name: plugstack.conf (loads plugstack.conf.d/*, e.g. pyxis)
+  ansible.builtin.copy:
+    content: "include /etc/slurm/plugstack.conf.d/*.conf\n"
+    dest: /etc/slurm/plugstack.conf
+    mode: "0644"
+  notify: Restart slurmd
+
+- name: Start slurmctld
+  ansible.builtin.systemd_service:
+    name: slurmctld
+    enabled: true
+    state: started
+  when: inventory_hostname in groups.slurm_controller
+
+- name: Start slurmd
+  ansible.builtin.systemd_service:
+    name: slurmd
+    enabled: true
+    state: started
+  when: inventory_hostname in groups.slurm_compute
+
+- name: Apply pending restarts before checking the cluster
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for every compute node to register as idle/mixed/allocated
+  ansible.builtin.command: sinfo --noheader --responding --format=%n
+  register: slurm_responding
+  changed_when: false
+  retries: 20
+  delay: 3
+  until: (groups.slurm_compute | map('extract', hostvars, 'ansible_hostname') | difference(slurm_responding.stdout_lines)) | length == 0
+  run_once: true
+  delegate_to: "{{ groups.slurm_controller[0] }}"

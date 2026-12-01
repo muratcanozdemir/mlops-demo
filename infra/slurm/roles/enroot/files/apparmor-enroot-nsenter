@@ -1,0 +1,11 @@
+# Managed by mlops-demo infra/slurm. Ubuntu >= 23.10 denies unprivileged user
+# namespaces to unconfined programs; enroot-nsenter is the only enroot binary that
+# creates them (rootless containers for Slurm jobs via Pyxis).
+abi <abi/4.0>,
+include <tunables/global>
+
+profile enroot-nsenter /usr/bin/enroot-nsenter flags=(unconfined) {
+  userns,
+
+  include if exists <local/enroot-nsenter>
+}

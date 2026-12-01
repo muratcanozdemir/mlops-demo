@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+# Settings recommended for Pyxis: per-user runtime on tmpfs, shared layer cache,
+# container data in /tmp so large images do not fill home directories.
+ENROOT_RUNTIME_PATH        /run/enroot/user-$(id -u)
+ENROOT_CACHE_PATH          /var/lib/enroot-cache/group-$(id -g)
+ENROOT_DATA_PATH           /tmp/enroot-data/user-$(id -u)
+ENROOT_SQUASH_OPTIONS      -noI -noD -noF -noX -no-duplicates
+ENROOT_MOUNT_HOME          y
+ENROOT_RESTRICT_DEV        y
+ENROOT_ROOTFS_WRITABLE     y
