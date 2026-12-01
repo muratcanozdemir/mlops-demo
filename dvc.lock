@@ -63,8 +63,8 @@ stages:
       size: 361
     - path: src/train.py
       hash: md5
-      md5: 85d6c7798cdcb940bcb6a19a441cea24
-      size: 4491
+      md5: 567ab4109755303dfb79fe7784c55cd6
+      size: 5593
     - path: train.nf
       hash: md5
       md5: 21fbd2b4400c7b23e0176d5916f44286
@@ -76,22 +76,28 @@ stages:
           random_state: 42
           C: 1.0
           max_iter: 1000
+          catboost:
+            iterations: 2000
+            learning_rate: 0.03
+            depth: 6
+            l2_leaf_reg: 5
+            thread_count: 2
     outs:
     - path: outputs/
       hash: md5
-      md5: ba5cef7f4c2dff26c6a660b795913fd9.dir
-      size: 247772
+      md5: 8910613496af8a15e91c2b38d205f37b.dir
+      size: 2479489
       nfiles: 4
   report:
     cmd: python src/make_report.py
     deps:
     - path: outputs/metrics.json
       hash: md5
-      md5: 5f7403c066c9563a440c2df33ae22eeb
-      size: 108084
+      md5: 6f41dae148407ecfcb36e9015e64cae9
+      size: 101546
     - path: outputs/mlflow_run.json
       hash: md5
-      md5: 916dfee016a9181f949ea6e34b8c8a0b
+      md5: 2d683deac12165ce567dea41f6bc2703
       size: 152
     - path: src/make_report.py
       hash: md5
@@ -100,5 +106,5 @@ stages:
     outs:
     - path: Report.MD
       hash: md5
-      md5: 22a80bff1835698a0fd814e95eb8b630
+      md5: b7c7b21bdbd69569651d7a7df9812e1e
       size: 579
