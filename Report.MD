@@ -17,8 +17,8 @@
 
 ## MLflow
 
-- Run: `8ae049c84dec487c8d4af4ed40501c9c`
-- Registered model: `student-depression` version **2**
-- UI (local): http://localhost:15000/#/models/student-depression/versions/2
+- Run: `3fe7bb794cc946c6a44f0a34e4227f72`
+- Registered model: `student-depression` version **1**
+- UI (local): http://localhost:5000/#/models/student-depression/versions/1
 
 Promotion to `@champion` is decided after this report by `src/promote.py`.
