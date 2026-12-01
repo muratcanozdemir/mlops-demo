@@ -35,7 +35,8 @@ env:
 jobs:
   pipeline:
     name: Train, register, promote
-    runs-on: [self-hosted, Linux, X64, mlops]
+    # `mlops` = the ARC scale set name on kind, and a label on the Compose runners
+    runs-on: mlops
     timeout-minutes: 60
     steps:
       - name: Checkout code
@@ -52,7 +53,18 @@ jobs:
       - name: Check services and toolchain
         run: |
           curl -fsS "$MLFLOW_TRACKING_URI/health" && echo " <- mlflow"
-          curl -fsS "$LOKI_URL/ready"
+          # Loki's /ready answers 503 for a while after the stack (re)starts; wait for it.
+          timeout="${LOKI_READY_TIMEOUT:-300}"
+          deadline=$(( $(date +%s) + timeout ))
+          until curl -fsS -o /dev/null "$LOKI_URL/ready"; do
+            if (( $(date +%s) >= deadline )); then
+              echo "::error::Loki not ready after ${timeout}s ($LOKI_URL/ready)"
+              curl -sS "$LOKI_URL/ready" || true
+              exit 1
+            fi
+            sleep 5
+          done
+          echo "loki ready"
           uv sync --frozen --no-dev   # no-op unless uv.lock changed since the image build
           dvc version | head -3
           nextflow -version | grep -i version

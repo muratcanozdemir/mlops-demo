@@ -101,11 +101,11 @@
     {
       "id": 7,
       "type": "logs",
-      "title": "Container logs (runners, MLflow, MinIO)",
+      "title": "Container / pod logs (runners, MLflow, MinIO)",
       "gridPos": { "x": 0, "y": 41, "w": 24, "h": 10 },
       "datasource": { "type": "loki", "uid": "loki" },
       "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
-      "targets": [{ "refId": "A", "expr": "{job=\"docker\", service=~\"runner|mlflow|minio\"}" }]
+      "targets": [{ "refId": "A", "expr": "{job=~\"docker|kubernetes\", service=~\"runner|mlflow|minio\"}" }]
     }
   ]
 }
