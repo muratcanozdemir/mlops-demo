@@ -19,7 +19,8 @@ if not run.get("run_id"):
     raise SystemExit("outputs/mlflow_run.json has no MLflow run; was MLFLOW_TRACKING_URI set during training?")
 
 client = MlflowClient()
-version = run["model_version"]
+# Stores disagree on the type (REST: "1", SQL: 1); compare as strings
+version = str(run["model_version"])
 challenger = client.get_run(run["run_id"]).data.metrics[metric]
 
 try:
@@ -28,7 +29,9 @@ try:
 except MlflowException:
     champ, champ_score = None, None
 
-if champ is not None and champ.version == version:
+champ_version = str(champ.version) if champ else None
+
+if champ_version == version:
     decision = "already-champion"   # train stage was a DVC cache hit; nothing new
 elif champ_score is None or challenger >= champ_score + min_improvement:
     client.set_registered_model_alias(name, "champion", version)
@@ -48,7 +51,7 @@ result = {
     "model_version": version,
     "metric": metric,
     "challenger_score": challenger,
-    "champion_version_before": champ.version if champ else None,
+    "champion_version_before": champ_version,
     "champion_score_before": champ_score,
     "decision": decision,
 }
