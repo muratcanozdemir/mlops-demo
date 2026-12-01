@@ -1,0 +1,35 @@
+# {{ ansible_managed }}
+# Identical on every host; nodes are generated from the slurm_compute inventory group.
+ClusterName={{ slurm_cluster_name }}
+SlurmctldHost={{ hostvars[groups.slurm_controller[0]].ansible_hostname }}
+
+AuthType=auth/munge
+CredType=cred/munge
+SlurmUser=slurm
+SlurmctldPort=6817
+SlurmdPort=6818
+StateSaveLocation=/var/lib/slurm/slurmctld
+SlurmdSpoolDir=/var/lib/slurm/slurmd
+SlurmctldLogFile=/var/log/slurm/slurmctld.log
+SlurmdLogFile=/var/log/slurm/slurmd.log
+SlurmctldPidFile=/run/slurmctld.pid
+SlurmdPidFile=/run/slurmd.pid
+
+# Scheduling: cores and memory are consumable, jobs are confined with cgroups
+SchedulerType=sched/backfill
+SelectType=select/cons_tres
+SelectTypeParameters=CR_Core_Memory
+ProctrackType=proctrack/cgroup
+TaskPlugin=task/cgroup,task/affinity
+JobAcctGatherType=jobacct_gather/cgroup
+AccountingStorageType=accounting_storage/none
+MpiDefault=none
+ReturnToService=2
+DefMemPerCPU={{ slurm_default_mem_per_cpu_mb }}
+
+# Nodes
+{% for host in groups.slurm_compute %}
+{{ hostvars[host].slurm_node_def }} State=UNKNOWN
+{% endfor %}
+
+PartitionName={{ slurm_partition }} Nodes=ALL Default=YES MaxTime={{ slurm_max_time }} State=UP

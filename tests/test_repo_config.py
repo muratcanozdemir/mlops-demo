@@ -39,6 +39,12 @@ def test_compose_and_kind_runner_images_match():
     assert pins("infra/runner/Dockerfile") == pins("infra/kind/runner/Dockerfile")
 
 
+def test_slurm_job_image_uses_the_same_uv():
+    def uv(path):
+        return re.search(r"ghcr.io/astral-sh/uv:(\S+)", (REPO / path).read_text())[1]
+    assert uv("infra/slurm/examples/Dockerfile") == uv("infra/runner/Dockerfile")
+
+
 def test_kind_and_compose_use_the_same_loki_and_grafana_versions():
     compose = (REPO / "infra/docker-compose.yml").read_text()
     grafana_values = yaml.safe_load((REPO / "infra/kind/values/grafana.yaml").read_text())

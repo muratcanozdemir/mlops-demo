@@ -1,0 +1,69 @@
+# Own directory: apt may clean /var/cache/apt/archives while installing dependencies
+- name: Package download directory
+  ansible.builtin.file:
+    path: /var/cache/enroot-debs
+    state: directory
+    mode: "0755"
+
+- name: Download enroot packages (checksum-pinned)
+  ansible.builtin.get_url:
+    url: "https://github.com/NVIDIA/enroot/releases/download/v{{ enroot_version }}/{{ item.name }}"
+    dest: "/var/cache/enroot-debs/{{ item.name }}"
+    checksum: "sha256:{{ item.sha256 }}"
+    mode: "0644"
+  loop: "{{ enroot_debs }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install enroot (with dependencies)
+  ansible.builtin.apt:
+    deb: "/var/cache/enroot-debs/{{ item.name }}"
+  loop: "{{ enroot_debs }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: enroot configuration for Pyxis
+  ansible.builtin.template:
+    src: enroot.conf.j2
+    dest: /etc/enroot/enroot.conf.d/50-mlops.conf
+    mode: "0644"
+
+- name: Runtime directory on tmpfs, recreated at boot
+  ansible.builtin.copy:
+    content: "d /run/enroot 1777 root root -\n"
+    dest: /etc/tmpfiles.d/enroot.conf
+    mode: "0644"
+  register: enroot_tmpfiles
+
+- name: Create the runtime directory now
+  ansible.builtin.command: systemd-tmpfiles --create /etc/tmpfiles.d/enroot.conf
+  when: enroot_tmpfiles.changed
+
+- name: Shared image layer cache
+  ansible.builtin.file:
+    path: /var/lib/enroot-cache
+    state: directory
+    mode: "1777"
+
+- name: Check whether AppArmor restricts unprivileged user namespaces
+  ansible.builtin.slurp:
+    src: /proc/sys/kernel/apparmor_restrict_unprivileged_userns
+  register: enroot_userns_restricted
+  failed_when: false
+
+- name: Allow user namespaces for enroot-nsenter only (AppArmor)
+  when:
+    - enroot_apparmor_userns | bool
+    - enroot_userns_restricted.content is defined
+    - (enroot_userns_restricted.content | b64decode | trim) == "1"
+  block:
+    - name: AppArmor profile for enroot-nsenter
+      ansible.builtin.copy:
+        src: apparmor-enroot-nsenter
+        dest: /etc/apparmor.d/enroot-nsenter
+        mode: "0644"
+      register: enroot_apparmor_profile
+
+    - name: Load the profile
+      ansible.builtin.command: apparmor_parser --replace /etc/apparmor.d/enroot-nsenter
+      when: enroot_apparmor_profile.changed

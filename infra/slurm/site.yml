@@ -1,0 +1,14 @@
+# Bare-metal Slurm with Pyxis + enroot, so users can run Docker images as jobs:
+#   sbatch --container-image=ghcr.io/org/job:tag job.sbatch
+#
+#   cd infra/slurm && ansible-playbook site.yml -K      (-K: your sudo password)
+#
+# One play, roles in order: tasks run in lockstep across hosts, so every compute
+# node is installed and sized (`slurmd -C`) before slurm.conf is rendered for all.
+- name: Slurm cluster with Pyxis + enroot
+  hosts: slurm_controller:slurm_compute
+  roles:
+    - munge
+    - enroot
+    - pyxis
+    - slurm

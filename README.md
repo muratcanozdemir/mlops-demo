@@ -70,6 +70,44 @@ Grafana's datasources/dashboard and the Postgres init script are shared with Com
 Host ports differ from Compose, so both can run at once; `runs-on: mlops` matches either.
 Requires `kind`, `kubectl`, `helm`, `docker`.
 
+## Bare-metal Slurm (run Dockerized jobs)
+
+A third, separate setup: Slurm installed directly on machines with Ansible, plus
+[Pyxis](https://github.com/NVIDIA/pyxis) + [enroot](https://github.com/NVIDIA/enroot) so anyone
+with a login can run a Docker image as a batch job. Ubuntu 24.04 packages (Slurm 23.11).
+
+```bash
+cd infra/slurm
+# inventory/hosts.yml: this machine as controller + compute; add hosts under slurm_compute
+uvx --python 3.13 --from ansible-core==2.22.1 ansible-playbook site.yml -K   # -K: sudo password
+```
+
+Submit a containerised job (the whole batch script runs inside the image):
+
+```bash
+sbatch infra/slurm/examples/hello.sbatch                      # ubuntu:24.04 smoke test
+
+docker build -t mlops-train:latest -f infra/slurm/examples/Dockerfile .   # pipeline image
+export KAGGLE_API_TOKEN=...                                   # optional: MLFLOW_TRACKING_URI
+sbatch --container-image=dockerd://mlops-train:latest \
+       --container-mounts="$HOME/mlops-data:/data" --container-workdir=/data \
+       infra/slurm/examples/train.sbatch
+```
+
+Images can come from a registry (`--container-image=ghcr.io/org/img:tag`), the local Docker
+daemon (`dockerd://`, needs the `docker` group) or a squashfs file (`enroot import`); see
+`examples/train.sbatch`. Compute nodes are sized from `slurmd -C`; `group_vars/all.yml` holds
+the knobs (partition, reserved memory, pinned enroot/Pyxis versions and checksums).
+
+On Ubuntu >= 23.10 the playbook installs an AppArmor profile that allows user namespaces for
+`/usr/bin/enroot-nsenter` only, rather than lifting the restriction system-wide.
+
+Testing without touching this machine's packages: `infra/slurm/test/run.sh` builds two systemd
+containers, runs the playbook over SSH (twice: the second run must change nothing), then runs
+multi-node `srun`, containerised `srun`/`sbatch` and, with `KAGGLE_API_TOKEN` set, the training
+image pushed through a registry. The containers share the host kernel, so the AppArmor profile is
+loaded there during the test; `test/cleanup.sh` (run automatically) unloads it.
+
 ## Data
 
 `src/download.py` pulls the Kaggle dataset `hopesb/student-depression-dataset` (Apache-2.0) with

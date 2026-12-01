@@ -1,0 +1,86 @@
+- name: Install Slurm client tools (every host)
+  ansible.builtin.apt:
+    name: slurm-client
+
+- name: Install slurmctld (controller)
+  ansible.builtin.apt:
+    name: slurmctld
+  when: inventory_hostname in groups.slurm_controller
+
+- name: Install slurmd (compute)
+  ansible.builtin.apt:
+    name: slurmd
+  when: inventory_hostname in groups.slurm_compute
+
+- name: State and log directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: slurm
+    group: slurm
+    mode: "0755"
+  loop: [/var/lib/slurm, /var/lib/slurm/slurmctld, /var/lib/slurm/slurmd, /var/log/slurm]
+
+# Size each compute node from its own hardware, minus memory kept for the OS.
+- name: Detect node hardware (slurmd -C)
+  ansible.builtin.command: slurmd -C
+  register: slurm_hw
+  changed_when: false
+  when: inventory_hostname in groups.slurm_compute
+
+- name: Node definition for slurm.conf
+  ansible.builtin.set_fact:
+    slurm_node_def: >-
+      {{ (slurm_hw.stdout_lines | select('match', '^NodeName=') | first)
+         | regex_replace('RealMemory=\d+',
+             'RealMemory=' ~ ((slurm_hw.stdout | regex_search('RealMemory=(\d+)', '\1') | first | int)
+                              - slurm_memory_reserved_mb)) }}
+  when: inventory_hostname in groups.slurm_compute
+
+- name: slurm.conf (identical on every host)
+  ansible.builtin.template:
+    src: slurm.conf.j2
+    dest: /etc/slurm/slurm.conf
+    mode: "0644"
+  notify: [Restart slurmctld, Restart slurmd]
+
+- name: cgroup.conf
+  ansible.builtin.template:
+    src: cgroup.conf.j2
+    dest: /etc/slurm/cgroup.conf
+    mode: "0644"
+  notify: [Restart slurmctld, Restart slurmd]
+
+- name: plugstack.conf (loads plugstack.conf.d/*, e.g. pyxis)
+  ansible.builtin.copy:
+    content: "include /etc/slurm/plugstack.conf.d/*.conf\n"
+    dest: /etc/slurm/plugstack.conf
+    mode: "0644"
+  notify: Restart slurmd
+
+- name: Start slurmctld
+  ansible.builtin.systemd_service:
+    name: slurmctld
+    enabled: true
+    state: started
+  when: inventory_hostname in groups.slurm_controller
+
+- name: Start slurmd
+  ansible.builtin.systemd_service:
+    name: slurmd
+    enabled: true
+    state: started
+  when: inventory_hostname in groups.slurm_compute
+
+- name: Apply pending restarts before checking the cluster
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for every compute node to register as idle/mixed/allocated
+  ansible.builtin.command: sinfo --noheader --responding --format=%n
+  register: slurm_responding
+  changed_when: false
+  retries: 20
+  delay: 3
+  until: (groups.slurm_compute | map('extract', hostvars, 'ansible_hostname') | difference(slurm_responding.stdout_lines)) | length == 0
+  run_once: true
+  delegate_to: "{{ groups.slurm_controller[0] }}"

@@ -1,0 +1,26 @@
+# --- Slurm (Ubuntu 24.04 packages, 23.11) ---
+slurm_cluster_name: mlops
+slurm_partition: mlops
+# Memory (MiB) kept back for the OS on every compute node
+slurm_memory_reserved_mb: 2048
+slurm_default_mem_per_cpu_mb: 1024
+slurm_max_time: "2-00:00:00"
+
+# --- munge: one key shared by every host (generated on the controller) ---
+munge_key_path: /etc/munge/munge.key
+
+# --- enroot (runs the container images) ---
+enroot_version: 4.2.1
+enroot_debs:
+  - name: "enroot_{{ enroot_version }}-1_amd64.deb"
+    sha256: 5955c51e88df0c5ed538d87abb5264609d4bad55fa8570745ed5d4ec66c8ab91
+  - name: "enroot+caps_{{ enroot_version }}-1_amd64.deb"
+    sha256: ca22652dcbdd3ebb6e2c68df781ef4301647c79dd7a41ed62899c2fd0f692750
+# Ubuntu >= 23.10 blocks unprivileged user namespaces through AppArmor. Install a
+# profile that allows them for /usr/bin/enroot-nsenter only (the one binary that
+# creates them), instead of disabling the restriction system-wide.
+enroot_apparmor_userns: true
+
+# --- pyxis (Slurm SPANK plugin: srun/sbatch --container-image) ---
+pyxis_version: 0.24.0
+pyxis_sha256: 9c4cdb79a67301d8ea05951aa4d2c205f40cf6145e338214b0191add8b36d6c4

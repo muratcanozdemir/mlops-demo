@@ -1,0 +1,16 @@
+# Throwaway "bare-metal" Ubuntu 24.04 host for testing the playbook: systemd as PID 1,
+# SSH for Ansible, a sudo user `ansible` and a plain job user `alice`.
+FROM ubuntu:24.04
+ENV container=docker DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      systemd systemd-sysv dbus openssh-server sudo python3 apparmor ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && systemctl enable ssh \
+ && systemctl mask getty.target systemd-logind.service \
+ && useradd -m -s /bin/bash ansible \
+ && echo 'ansible ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/ansible \
+ && useradd -m -s /bin/bash alice \
+ && install -d -o ansible -g ansible -m 700 /home/ansible/.ssh
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]
