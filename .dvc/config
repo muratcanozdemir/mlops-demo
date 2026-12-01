@@ -1,0 +1,6 @@
+[core]
+    remote = minio
+['remote "minio"']
+    url = s3://mlops-dvc-storage
+    endpointurl = http://minio:9000
+    region = eu-central-1

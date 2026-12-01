@@ -1,0 +1,111 @@
+{
+  "uid": "mlops-loop",
+  "title": "MLOps loop",
+  "tags": ["mlops"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "time": { "from": "now-30d", "to": "now" },
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Champion model (student-depression@champion)",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 5 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "mlflow-pg" },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "/.*/" }, "textMode": "value_and_name", "colorMode": "none" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT a.version AS \"version\", round(lm.value::numeric, 4) AS \"roc_auc\", to_timestamp(mv.creation_time/1000) AS \"registered\"\nFROM registered_model_aliases a\nJOIN model_versions mv ON mv.name = a.name AND mv.version = a.version\nLEFT JOIN latest_metrics lm ON lm.run_uuid = mv.run_id AND lm.key = 'roc_auc'\nWHERE a.name = 'student-depression' AND a.alias = 'champion'"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Pipeline runs by status",
+      "gridPos": { "x": 8, "y": 0, "w": 16, "h": 5 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "reduceOptions": { "calcs": ["sum"] }, "colorMode": "background", "graphMode": "none" },
+      "fieldConfig": {
+        "defaults": { "color": { "mode": "fixed", "fixedColor": "blue" } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "success" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }] },
+          { "matcher": { "id": "byName", "options": "failure" }, "properties": [{ "id": "color", "value": { "mode": "fixed", "fixedColor": "red" } }] }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status) (count_over_time({job=\"mlops-pipeline\", event=\"summary\"}[$__interval]))",
+          "legendFormat": "{{status}}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Model quality per training run",
+      "gridPos": { "x": 0, "y": 5, "w": 24, "h": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "mlflow-pg" },
+      "fieldConfig": { "defaults": { "min": 0, "max": 1, "custom": { "drawStyle": "line", "showPoints": "always", "pointSize": 6 } } },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT to_timestamp(r.start_time/1000) AS \"time\", lm.key AS metric, lm.value AS value\nFROM runs r\nJOIN experiments e ON e.experiment_id = r.experiment_id\nJOIN latest_metrics lm ON lm.run_uuid = r.run_uuid\nWHERE e.name = 'student-depression'\n  AND r.lifecycle_stage = 'active'\n  AND lm.key IN ('roc_auc', 'f1', 'accuracy', 'precision', 'recall')\n  AND $__unixEpochFilter(r.start_time/1000)\nORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Recent training runs",
+      "gridPos": { "x": 0, "y": 14, "w": 24, "h": 9 },
+      "datasource": { "type": "grafana-postgresql-datasource", "uid": "mlflow-pg" },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code",
+          "rawSql": "SELECT to_timestamp(r.start_time/1000) AS started,\n       r.status,\n       r.run_uuid AS run_id,\n       max(CASE WHEN lm.key = 'roc_auc' THEN round(lm.value::numeric, 4) END) AS roc_auc,\n       max(CASE WHEN lm.key = 'f1' THEN round(lm.value::numeric, 4) END) AS f1,\n       max(CASE WHEN t.key = 'git_sha' THEN left(t.value, 8) END) AS git_sha,\n       max(CASE WHEN t.key = 'team' THEN t.value END) AS team,\n       max(CASE WHEN t.key = 'promotion' THEN t.value END) AS promotion\nFROM runs r\nJOIN experiments e ON e.experiment_id = r.experiment_id\nLEFT JOIN latest_metrics lm ON lm.run_uuid = r.run_uuid\nLEFT JOIN tags t ON t.run_uuid = r.run_uuid\nWHERE e.name = 'student-depression' AND r.lifecycle_stage = 'active'\nGROUP BY r.run_uuid, r.start_time, r.status\nORDER BY r.start_time DESC\nLIMIT 25"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "logs",
+      "title": "Pipeline run summaries (from GitHub Actions)",
+      "gridPos": { "x": 0, "y": 23, "w": 24, "h": 8 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
+      "targets": [{ "refId": "A", "expr": "{job=\"mlops-pipeline\", event=\"summary\"}" }]
+    },
+    {
+      "id": 6,
+      "type": "logs",
+      "title": "Pipeline logs (dvc repro / nextflow)",
+      "gridPos": { "x": 0, "y": 31, "w": 24, "h": 10 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
+      "targets": [{ "refId": "A", "expr": "{job=\"mlops-pipeline\", event=\"log\"}" }]
+    },
+    {
+      "id": 7,
+      "type": "logs",
+      "title": "Container logs (runners, MLflow, MinIO)",
+      "gridPos": { "x": 0, "y": 41, "w": 24, "h": 10 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
+      "targets": [{ "refId": "A", "expr": "{job=\"docker\", service=~\"runner|mlflow|minio\"}" }]
+    }
+  ]
+}

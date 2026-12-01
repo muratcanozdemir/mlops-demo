@@ -6,7 +6,7 @@ from pathlib import Path
 data = pd.read_csv("data/preprocessed/student_depression_dataset_processed.csv")
 # Served its purpose in the reporting section, don't need for model training
 if 'Total Pressure' in data.columns:
-    data.drop(columns=['Total Pressure'], inplace=True)
+    data = data.drop(columns=['Total Pressure'])
 
 # one-hot encoding for categoricals
 data_encoder = data.drop(columns=["id", "Depression"])

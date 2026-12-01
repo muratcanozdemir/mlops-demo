@@ -2,30 +2,30 @@
 nextflow.enable.dsl=2
 
 process TrainModel {
+    // MLFLOW_* / AWS_* / GITHUB_* are inherited from the launching environment (local executor)
+    publishDir "${workflow.projectDir}/outputs", mode: 'copy'
+
     input:
     path model_input        // CSV file from feature extraction
     path train_script
+    path params_file
 
     output:
     path 'metrics.json'
     path 'predictions.csv'
     path 'model.pkl'
-
-    publishDir "${workflow.projectDir}/outputs", mode: 'copy'
+    path 'mlflow_run.json'
 
     script:
     """
-    pip install scikit-learn joblib
-    python ${train_script} ${model_input} .
-    echo '✅ Contents of sandbox after train.py:'
-    ls -lh
+    python ${train_script} ${model_input} ${params_file} .
     """
 }
 
 workflow {
-    // Input channels
-    model_input = Channel.fromPath('data/model_ready/student_depression_dataset_model_ready.csv')
-    train_script = Channel.fromPath('src/train.py')
-    // Execute training
-    TrainModel(model_input, train_script)
+    TrainModel(
+        Channel.fromPath('data/model_ready/student_depression_dataset_model_ready.csv', checkIfExists: true),
+        Channel.fromPath('src/train.py', checkIfExists: true),
+        Channel.fromPath('params.yaml', checkIfExists: true)
+    )
 }

@@ -178,3 +178,20 @@ cython_debug/
 .models/
 !*.dvc
 !.dvc/
+
+# Nextflow / pipeline scratch
+.nextflow/
+.nextflow.log*
+work/
+nflogs/
+pipeline.log
+promotion.json
+summary.json
+mlruns/
+mlflow.db
+
+# Local infra secrets
+infra/.env
+
+# DVC-managed pipeline outputs
+/outputs/

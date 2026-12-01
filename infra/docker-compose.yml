@@ -1,0 +1,171 @@
+# Local MLOps loop: self-hosted GitHub runners + MinIO (DVC remote / MLflow artifacts)
+# + MLflow (tracking & registry) + Loki/Alloy (logs) + Grafana (dashboards).
+#
+#   cp .env.example .env   # fill in the token and passwords
+#   docker compose up -d --build
+#   docker compose up -d --scale runner=2   # more parallel runners
+name: mlops
+
+x-s3-env: &s3-env
+  AWS_ACCESS_KEY_ID: ${PIPELINE_S3_ACCESS_KEY}
+  AWS_SECRET_ACCESS_KEY: ${PIPELINE_S3_SECRET_KEY}
+  AWS_DEFAULT_REGION: eu-central-1
+  MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+
+services:
+  minio:
+    image: cgr.dev/chainguard/minio:latest # upstream minio/minio images are no longer published
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio-data:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD", "/usr/bin/mc", "ready", "local"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # One-shot setup, no shell needed: mc picks the alias up from MC_HOST_local.
+  # Buckets -> least-privilege pipeline user -> readwrite policy, run in order.
+  minio-buckets: &mc
+    image: cgr.dev/chainguard/minio-client:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MC_HOST_local: http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000
+    command: ["mb", "--ignore-existing", "local/mlops-dvc-storage", "local/mlflow-artifacts"]
+
+  minio-user:
+    <<: *mc
+    depends_on:
+      minio-buckets:
+        condition: service_completed_successfully
+    command: ["admin", "user", "add", "local", "${PIPELINE_S3_ACCESS_KEY}", "${PIPELINE_S3_SECRET_KEY}"]
+
+  minio-init:
+    <<: *mc
+    depends_on:
+      minio-user:
+        condition: service_completed_successfully
+    command: ["admin", "policy", "attach", "local", "readwrite", "--user", "${PIPELINE_S3_ACCESS_KEY}"]
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: mlflow
+      POSTGRES_DB: mlflow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init-grafana-reader.sh:/docker-entrypoint-initdb.d/10-grafana-reader.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mlflow -d mlflow"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  mlflow:
+    build: ./mlflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      <<: *s3-env
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    command:
+      - sh
+      - -c
+      - >-
+        exec mlflow server
+        --backend-store-uri "postgresql://mlflow:$${POSTGRES_PASSWORD}@postgres:5432/mlflow"
+        --artifacts-destination s3://mlflow-artifacts
+        --serve-artifacts
+        --host 0.0.0.0 --port 5000
+        --allowed-hosts "mlflow:5000,mlflow,localhost:5000,localhost,127.0.0.1:5000"
+    ports:
+      - "127.0.0.1:5000:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      retries: 30
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    restart: unless-stopped
+
+  # Ships every container's stdout (runners, MLflow, MinIO, ...) to Loki.
+  alloy:
+    image: grafana/alloy:v1.22.0
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data"]
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.0.14
+    depends_on:
+      - loki
+      - postgres
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    restart: unless-stopped
+
+  # Ephemeral self-hosted GitHub Actions runner: one job per container, then it
+  # re-registers fresh. Scale with `--scale runner=N`.
+  runner:
+    build:
+      context: ..
+      dockerfile: infra/runner/Dockerfile
+    depends_on:
+      mlflow:
+        condition: service_healthy
+      loki:
+        condition: service_started
+    environment:
+      <<: *s3-env
+      REPO_URL: ${GITHUB_REPO_URL}
+      ACCESS_TOKEN: ${GITHUB_ACCESS_TOKEN}
+      RUNNER_SCOPE: repo
+      RUNNER_NAME_PREFIX: mlops-local
+      RANDOM_RUNNER_SUFFIX: "true"
+      LABELS: mlops
+      EPHEMERAL: "true"
+      DISABLE_AUTO_UPDATE: "true"
+      # Consumed by the workflow
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_UI_URL: http://localhost:5000
+      LOKI_URL: http://loki:3100
+      KAGGLE_API_TOKEN: ${KAGGLE_API_TOKEN}
+    restart: always
+
+volumes:
+  minio-data:
+  postgres-data:
+  loki-data:
+  grafana-data:
