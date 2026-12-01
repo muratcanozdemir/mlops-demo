@@ -142,7 +142,10 @@ and the Kaggle fetch is stubbed. CI: `.github/workflows/tests.yaml` on GitHub-ho
 
 ## Tuning
 
-- Hyperparameters: `params.yaml` → `train` (DVC reruns training when they change).
+- Model: soft vote of logistic regression and CatBoost on the one-hot features (ROC AUC 0.9194 vs
+  0.9179 for logistic regression alone on the held-out split; ahead in every fold of a 5-fold CV).
+- Hyperparameters: `params.yaml` → `train`, CatBoost under `train.catboost` (DVC reruns training
+  when they change).
 - Promotion gate: a challenger takes `@champion` only if it beats it on `promote.metric` by **more than**
   `promote.min_improvement` (default 0.001; must be > 0 so ties and run-to-run jitter never promote).
 - Dependencies: `pyproject.toml` + `uv.lock` (`uv add <pkg>`, `uv lock --upgrade-package <pkg>`).

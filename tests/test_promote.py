@@ -38,7 +38,9 @@ def registry(workdir, mlflow_env, monkeypatch):
         return version
 
     yield MlflowClient(tracking_uri=uri, registry_uri=uri), register
+    # both are process-global: leaving the registry set would leak into later tests
     mlflow.set_tracking_uri(None)
+    mlflow.set_registry_uri(None)
 
 
 def _promote(workdir, mlflow_env, check=True):

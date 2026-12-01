@@ -13,7 +13,9 @@ from pathlib import Path
 import joblib
 import pandas as pd
 import yaml
+from catboost import CatBoostClassifier
 from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import VotingClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (accuracy_score, auc, classification_report,
                              confusion_matrix, f1_score, precision_score,
@@ -40,15 +42,21 @@ print("Feature matrix shape:", X.shape)
 X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=params["test_size"], random_state=params["random_state"], stratify=y)
 
-model = Pipeline([
+# Soft vote of a linear and a tree model: they make different errors, so the mean of
+# their probabilities ranks better than either alone. The scaler only feeds the
+# logistic regression (trees don't need it) and is fit on the train split only.
+logreg = Pipeline([
     ("scale", ColumnTransformer([("num", StandardScaler(), NUM_FEATS)], remainder="passthrough")),
     ("clf", LogisticRegression(C=params["C"], max_iter=params["max_iter"])),
 ])
+catboost = CatBoostClassifier(**params["catboost"], random_seed=params["random_state"],
+                              verbose=0, allow_writing_files=False)
+model = VotingClassifier([("logreg", logreg), ("catboost", catboost)], voting="soft")
 model.fit(X_train, y_train)
 
 y_pred = model.predict(X_test)
 y_prob = model.predict_proba(X_test)[:, 1]
-print("Logistic Regression Classification Report:")
+print("Soft-vote (logistic regression + CatBoost) classification report:")
 print(classification_report(y_test, y_pred))
 
 fpr, tpr, thresholds = roc_curve(y_test, y_prob)
@@ -91,13 +99,18 @@ if os.environ.get("MLFLOW_TRACKING_URI"):
     }.items() if v}
 
     with mlflow.start_run(tags=tags) as run:
-        mlflow.log_params(params)
+        # flat keys (catboost.depth, ...): nested dicts would be logged as one string
+        mlflow.log_params({**{k: v for k, v in params.items() if k != "catboost"},
+                           **{f"catboost.{k}": v for k, v in params["catboost"].items()}})
         mlflow.log_metrics(scores)
         mlflow.log_dict(report, "metrics.json")
         info = mlflow.sklearn.log_model(
             model,
             name="model",
             registered_model_name=model_name,
+            # MLflow saves sklearn models with skops, which only loads types it knows:
+            # name the two this model adds (the CatBoost member, VotingClassifier's Bunch).
+            skops_trusted_types=["catboost.core.CatBoostClassifier", "sklearn.utils._bunch.Bunch"],
             signature=infer_signature(X_test, y_pred),
             input_example=X_test.head(5),
         )
