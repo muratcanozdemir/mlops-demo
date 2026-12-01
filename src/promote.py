@@ -15,6 +15,10 @@ cfg = yaml.safe_load(Path("params.yaml").read_text())["promote"]
 run = json.loads(Path("outputs/mlflow_run.json").read_text())
 name, metric, min_improvement = cfg["model_name"], cfg["metric"], float(cfg["min_improvement"])
 
+if not min_improvement > 0:
+    raise SystemExit(f"promote.min_improvement must be > 0 (got {min_improvement}): "
+                     "a tie or run-to-run jitter must not replace the champion")
+
 if not run.get("run_id"):
     raise SystemExit("outputs/mlflow_run.json has no MLflow run; was MLFLOW_TRACKING_URI set during training?")
 
@@ -33,7 +37,7 @@ champ_version = str(champ.version) if champ else None
 
 if champ_version == version:
     decision = "already-champion"   # train stage was a DVC cache hit; nothing new
-elif champ_score is None or challenger >= champ_score + min_improvement:
+elif champ_score is None or challenger - champ_score > min_improvement:
     client.set_registered_model_alias(name, "champion", version)
     decision = "promoted"
 else:
@@ -50,6 +54,7 @@ result = {
     "model_name": name,
     "model_version": version,
     "metric": metric,
+    "min_improvement": min_improvement,
     "challenger_score": challenger,
     "champion_version_before": champ_version,
     "champion_score_before": champ_score,

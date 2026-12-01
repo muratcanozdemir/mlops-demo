@@ -1,9 +1,11 @@
 """promote.py: the champion/challenger gate against a real (SQLite) MLflow registry."""
 import json
+import re
 
 import pytest
+import yaml
 
-from conftest import run_script
+from conftest import REPO, run_script
 
 pytestmark = pytest.mark.slow
 
@@ -87,10 +89,46 @@ def test_worse_challenger_is_rejected(workdir, mlflow_env, registry):
     assert client.get_run(client.get_model_version(MODEL, v2).run_id).data.tags["promotion"] == "rejected"
 
 
+def _set_min_improvement(workdir, value):
+    params = (workdir / "params.yaml").read_text()
+    params = re.sub(r"min_improvement: \S+", f"min_improvement: {value}", params)
+    (workdir / "params.yaml").write_text(params)
+
+
+def test_repo_threshold_is_positive():
+    assert yaml.safe_load((REPO / "params.yaml").read_text())["promote"]["min_improvement"] > 0
+
+
+@pytest.mark.parametrize("score", [0.80, 0.8004, 0.7996], ids=["tie", "jitter-up", "jitter-down"])
+def test_ties_and_jitter_do_not_replace_the_champion(workdir, mlflow_env, registry, score):
+    client, register = registry
+    _set_min_improvement(workdir, 0.001)
+    v1 = register(0.80)
+    _promote(workdir, mlflow_env)
+    register(score)  # within the threshold (strictly greater is required)
+
+    _, result = _promote(workdir, mlflow_env)
+
+    assert result["decision"] == "rejected"
+    assert _champion(client) == v1
+
+
+def test_improvement_beyond_threshold_is_promoted(workdir, mlflow_env, registry):
+    client, register = registry
+    _set_min_improvement(workdir, 0.001)
+    register(0.80)
+    _promote(workdir, mlflow_env)
+    v2 = register(0.8015)
+
+    _, result = _promote(workdir, mlflow_env)
+
+    assert result["decision"] == "promoted"
+    assert _champion(client) == v2
+
+
 def test_min_improvement_threshold_is_enforced(workdir, mlflow_env, registry):
     client, register = registry
-    params = (workdir / "params.yaml").read_text().replace("min_improvement: 0.0", "min_improvement: 0.05")
-    (workdir / "params.yaml").write_text(params)
+    _set_min_improvement(workdir, 0.05)
     v1 = register(0.80)
     _promote(workdir, mlflow_env)
     register(0.82)  # better, but by less than 0.05
@@ -98,7 +136,20 @@ def test_min_improvement_threshold_is_enforced(workdir, mlflow_env, registry):
     _, result = _promote(workdir, mlflow_env)
 
     assert result["decision"] == "rejected"
+    assert result["min_improvement"] == 0.05
     assert _champion(client) == v1
+
+
+@pytest.mark.parametrize("value", ["0.0", "-0.01"])
+def test_non_positive_threshold_is_refused(workdir, mlflow_env, registry, value):
+    client, register = registry
+    _set_min_improvement(workdir, value)
+    register(0.80)
+
+    proc, _ = _promote(workdir, mlflow_env, check=False)
+
+    assert proc.returncode != 0
+    assert "must be > 0" in proc.stderr
 
 
 def test_rerun_on_cache_hit_is_a_noop(workdir, mlflow_env, registry):

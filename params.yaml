@@ -7,5 +7,7 @@ train:
 promote:
   model_name: student-depression
   metric: roc_auc
-  # Challenger must beat the champion by at least this much to take the alias
-  min_improvement: 0.0
+  # Challenger must beat the champion by MORE than this to take the alias. Must be > 0:
+  # retraining on the same data can jitter the metric slightly even with fixed seeds
+  # (BLAS threading, library versions), and that noise must not move @champion.
+  min_improvement: 0.001
