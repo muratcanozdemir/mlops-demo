@@ -76,6 +76,10 @@ on_node "srun --nodes=2 --ntasks=2 hostname | sort"
 log "Container job (srun --container-image)"
 on_node "srun --container-image=ubuntu:24.04 grep PRETTY_NAME /etc/os-release"
 
+log "Container job as a second user on the same node"
+on_node "srun -w ${NODES[0]} --container-image=ubuntu:24.04 true"
+docker exec "${NODES[0]}" su - bob -c "srun -w ${NODES[0]} --container-image=ubuntu:24.04 true"
+
 log "Container batch job (sbatch examples/hello.sbatch)"
 docker cp "$SLURM_DIR/examples/hello.sbatch" "${NODES[0]}:/home/alice/hello.sbatch"
 docker exec "${NODES[0]}" chown alice:alice /home/alice/hello.sbatch

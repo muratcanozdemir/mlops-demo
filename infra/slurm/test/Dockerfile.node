@@ -16,6 +16,7 @@ RUN sed -i -E "s#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/?#URIs: ${
  && useradd -m -s /bin/bash ansible \
  && echo 'ansible ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/ansible \
  && useradd -m -s /bin/bash alice \
+ && useradd -m -s /bin/bash bob \
  && install -d -o ansible -g ansible -m 700 /home/ansible/.ssh
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
