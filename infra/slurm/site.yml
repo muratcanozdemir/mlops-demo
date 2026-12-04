@@ -12,3 +12,4 @@
     - enroot
     - pyxis
     - slurm
+    - disk_usage

@@ -28,14 +28,17 @@
     dest: /etc/enroot/enroot.conf.d/50-mlops.conf
     mode: "0644"
 
-- name: Runtime directory on tmpfs, recreated at boot
+# Both parents must be shared: otherwise the first user to run a container owns them
+- name: Runtime and container data directories, recreated at boot
   ansible.builtin.copy:
-    content: "d /run/enroot 1777 root root -\n"
+    content: |
+      d /run/enroot 1777 root root -
+      d /tmp/enroot-data 1777 root root -
     dest: /etc/tmpfiles.d/enroot.conf
     mode: "0644"
   register: enroot_tmpfiles
 
-- name: Create the runtime directory now
+- name: Create the directories now
   ansible.builtin.command: systemd-tmpfiles --create /etc/tmpfiles.d/enroot.conf
   when: enroot_tmpfiles.changed
 

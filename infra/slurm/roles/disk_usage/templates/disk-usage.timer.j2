@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Report disk usage per user every {{ disk_usage_interval }}
+
+[Timer]
+OnActiveSec=2min
+OnUnitActiveSec={{ disk_usage_interval }}
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

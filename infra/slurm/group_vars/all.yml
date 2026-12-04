@@ -10,6 +10,15 @@ slurm_memory_reserved_mb: 2048
 slurm_default_mem_per_cpu_mb: 1024
 slurm_max_time: "2-00:00:00"
 
+# --- disk usage per user, shipped to Loki for Grafana's "Disk usage by user" ---
+# Compose's Loki listens on this machine only (kind: port 13100). Other hosts need
+# a URL that reaches it from there.
+disk_usage_loki_url: http://127.0.0.1:3100
+disk_usage_interval: 1h
+# Per-user directories besides $HOME; {uid} and {gid} are filled in per user.
+disk_usage_extra_paths:
+  - /tmp/enroot-data/user-{uid}
+
 # --- munge: one key shared by every host (generated on the controller) ---
 munge_key_path: /etc/munge/munge.key
 
