@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Report disk usage per user to Loki
+
+[Service]
+Type=oneshot
+Environment="LOKI_URL={{ disk_usage_loki_url }}"
+Environment="DISK_USAGE_EXTRA_PATHS={{ disk_usage_extra_paths | join(' ') }}"
+ExecStart=/usr/bin/python3 /usr/local/libexec/disk_usage.py
+# Never compete with jobs for CPU or disk
+Nice=19
+IOSchedulingClass=idle

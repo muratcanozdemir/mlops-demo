@@ -91,7 +91,8 @@ apply_secret mlops grafana-admin "admin-user=admin" "admin-password=$GRAFANA_ADM
 apply_configmap mlops postgres-init --from-file="$INFRA/postgres/init-grafana-reader.sh"
 apply_configmap mlops grafana-datasources --from-file="$INFRA/grafana/provisioning/datasources/datasources.yaml"
 apply_configmap mlops grafana-dashboard-providers --from-file="$INFRA/grafana/provisioning/dashboards/dashboards.yaml"
-apply_configmap mlops grafana-dashboards --from-file="$INFRA/grafana/dashboards/mlops.json"
+apply_configmap mlops grafana-dashboards --from-file="$INFRA/grafana/dashboards/mlops/"
+apply_configmap mlops grafana-dashboards-cluster --from-file="$INFRA/grafana/dashboards/cluster/"
 
 log "MinIO, Postgres, MLflow (kustomize)"
 "${K[@]}" apply -k "$HERE/manifests"

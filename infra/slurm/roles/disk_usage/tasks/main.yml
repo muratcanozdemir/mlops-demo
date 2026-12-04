@@ -1,0 +1,31 @@
+# Only the reporting tools: enabling quotas on a filesystem is left to the admin
+- name: Quota tools (repquota)
+  ansible.builtin.apt:
+    name: quota
+
+- name: Collector directory
+  ansible.builtin.file:
+    path: /usr/local/libexec
+    state: directory
+    mode: "0755"
+
+- name: Disk usage collector
+  ansible.builtin.copy:
+    src: disk_usage.py
+    dest: /usr/local/libexec/disk_usage.py
+    mode: "0755"
+
+- name: Disk usage service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [disk-usage.service, disk-usage.timer]
+  register: disk_usage_units
+
+- name: Enable the timer
+  ansible.builtin.systemd_service:
+    name: disk-usage.timer
+    enabled: true
+    state: "{{ 'restarted' if disk_usage_units.changed else 'started' }}"
+    daemon_reload: "{{ disk_usage_units.changed }}"

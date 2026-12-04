@@ -24,7 +24,7 @@ push / weekly cron / manual
 | Service | URL (localhost only) | Purpose |
 |---|---|---|
 | MLflow | http://localhost:5000 | Experiments, model registry (`student-depression@champion`) |
-| Grafana | http://localhost:3000 | Dashboard **MLOps → MLOps loop** (admin / `GRAFANA_ADMIN_PASSWORD`) |
+| Grafana | http://localhost:3000 | Dashboards **MLOps → MLOps loop**, **Cluster → Disk usage by user** (admin / `GRAFANA_ADMIN_PASSWORD`) |
 | MinIO console | http://localhost:9001 | DVC remote `mlops-dvc-storage`, MLflow artifacts `mlflow-artifacts` |
 | Loki | http://localhost:3100 | Pipeline + container logs (shipped by Alloy) |
 
@@ -44,6 +44,28 @@ exits, and Docker restarts it as a fresh runner (labels `self-hosted, Linux, X64
 > **Public repo + self-hosted runners:** the workflow has no `pull_request` trigger, so fork PRs
 > cannot run code on your machine. Keep it that way, and under *Settings → Actions → General*
 > require approval for workflows from outside collaborators.
+
+## Grafana roles
+
+Grafana OSS has no custom roles, so the four roles are teams with folder permissions:
+
+| Role | Organisation role | MLOps folder | Cluster folder (disk usage) |
+|---|---|---|---|
+| admin | Admin | full | full |
+| finance | Viewer | none | view |
+| scientist | Viewer | edit | view |
+| po | Viewer | view | none |
+
+```bash
+set -a; . infra/.env; set +a             # GRAFANA_ADMIN_PASSWORD
+infra/grafana/roles.py sync              # teams + folder permissions (idempotent)
+infra/grafana/roles.py add-user jane po  # asks for a password; re-run to change the role
+# kind: prefix with GRAFANA_URL=http://localhost:13000
+```
+
+This controls which dashboards people see. It does **not** restrict data sources: any signed-in
+user can still query Loki and the MLflow database through Grafana's API (per-data-source
+permissions are a Grafana Enterprise feature).
 
 ## Kubernetes (kind) instead of Compose
 
@@ -103,6 +125,14 @@ the other knobs (partition, pinned enroot/Pyxis versions and checksums).
 
 On Ubuntu >= 23.10 the playbook installs an AppArmor profile that allows user namespaces for
 `/usr/bin/enroot-nsenter` only, rather than lifting the restriction system-wide.
+
+**Disk usage per user:** every host runs a systemd timer (`disk-usage.timer`, hourly) that sums each
+user's home and enroot data (`du`), reads `repquota` where a filesystem has user quotas (the playbook
+installs the tools but does not enable quotas), records space and inode fill levels, and pushes all of
+it to Loki. `du` and quota figures can overlap, so they are shown separately. Grafana shows it in **Cluster → Disk
+usage by user**. `disk_usage_loki_url` defaults to the Compose Loki on the same machine (kind: port
+13100). Both stacks bind Loki to localhost, so additional hosts need their own route to it (for
+example an SSH tunnel). Run it right away with `sudo systemctl start disk-usage.service`.
 
 Testing without touching this machine's packages: `infra/slurm/test/run.sh` builds two systemd
 containers, runs the playbook over SSH (twice: the second run must change nothing), then runs

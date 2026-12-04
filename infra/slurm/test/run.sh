@@ -70,6 +70,13 @@ if [[ -n ${EXPECT_JOB_CPUS:-} ]]; then
   echo "a job asking for $((EXPECT_JOB_CPUS + 1)) CPUs is refused"
 fi
 
+log "Disk usage collector (timer active; dry run, the test nodes have no Loki)"
+for node in "${NODES[@]}"; do
+  docker exec "$node" systemctl is-active disk-usage.timer
+  docker exec "$node" python3 /usr/local/libexec/disk_usage.py --dry-run | grep -F '\"user\": \"alice\"'
+  docker exec "$node" systemd-analyze verify /etc/systemd/system/disk-usage.service /etc/systemd/system/disk-usage.timer
+done
+
 log "Plain multi-node job"
 on_node "srun --nodes=2 --ntasks=2 hostname | sort"
 

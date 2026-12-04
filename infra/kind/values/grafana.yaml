@@ -26,7 +26,11 @@ extraConfigmapMounts:
     readOnly: true
   - name: dashboards
     configMap: grafana-dashboards
-    mountPath: /var/lib/grafana/dashboards
+    mountPath: /var/lib/grafana/dashboards/mlops
+    readOnly: true
+  - name: dashboards-cluster
+    configMap: grafana-dashboards-cluster
+    mountPath: /var/lib/grafana/dashboards/cluster
     readOnly: true
 
 persistence:
